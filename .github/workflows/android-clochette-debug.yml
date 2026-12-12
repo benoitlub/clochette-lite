@@ -46,6 +46,9 @@ jobs:
           "$build_tools/aapt" dump badging "$apk" > /tmp/clochette-badging.txt
           grep -F "package: name='com.feuch.clochette.voix'" /tmp/clochette-badging.txt
           "$build_tools/aapt" dump xmltree "$apk" AndroidManifest.xml > /tmp/clochette-manifest.txt
+          grep -F 'android.speech.RecognitionService' /tmp/clochette-manifest.txt
+          grep -F 'android.intent.action.TTS_SERVICE' /tmp/clochette-manifest.txt
+          grep -F 'android.permission.RECORD_AUDIO' /tmp/clochette-manifest.txt
           if grep -E 'BIND_ACCESSIBILITY_SERVICE|BIND_NOTIFICATION_LISTENER_SERVICE|ClochetteAccessibilityService|ClochetteNotificationListenerService|enabled_notification_listeners|android.permission.(RECEIVE_SMS|READ_SMS)' /tmp/clochette-manifest.txt; then
             echo "Unexpected sensitive access in the preview APK" >&2
             exit 1
