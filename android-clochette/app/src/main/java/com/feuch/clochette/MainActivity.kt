@@ -734,7 +734,7 @@ private fun BehaviorSettingsPanel(
             )
             SettingsSwitchRow(
                 title = "Interventions vocales",
-                subtitle = "Autorise la voix proactive sans dépendre du bouton Parler.",
+                subtitle = "Autorise les interventions spontanées, même en mode Discrète. Manuelle, Nuit douce et Pause restent silencieux.",
                 checked = proactiveConfig.voiceInterventions,
                 onCheckedChange = { onProactiveConfig(proactiveConfig.copy(voiceInterventions = it)) },
             )
