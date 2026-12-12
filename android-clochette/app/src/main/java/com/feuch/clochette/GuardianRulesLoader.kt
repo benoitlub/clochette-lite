@@ -36,10 +36,11 @@ class GuardianRulesLoader(context: Context) {
             return GuardianDecision(rules.repeatFallback, false, "anti_repeat")
         }
         if (recentEntries.takeLast(5).any { entry ->
-                entry.userReaction?.contains("pause", ignoreCase = true) == true ||
-                    entry.userReaction?.contains("refus", ignoreCase = true) == true ||
+                (System.currentTimeMillis() - entry.timestamp) in 0L..(20L * 60L * 1000L) && (
+                    entry.userReaction?.trim()?.lowercase() in setOf("pause", "tais-toi", "silence", "laisse-moi tranquille", "non merci") ||
                     entry.result?.contains("closed", ignoreCase = true) == true ||
                     entry.result?.contains("refused", ignoreCase = true) == true
+                )
             }
         ) {
             return GuardianDecision(null, false, "silence_respect")
