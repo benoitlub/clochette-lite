@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.feuch.clochette"
+        applicationId = "com.feuch.clochette.voix"
         minSdk = 26
         targetSdk = 35
         versionCode = 39
