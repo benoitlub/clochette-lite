@@ -107,12 +107,15 @@ object OctopusCore {
             source = generated.source,
         )
 
+        val proactiveTick = trigger == TRIGGER_PROACTIVE_TICK
+        val proactiveConfig = RelationshipModeSettings.effectiveConfig(appContext)
+        val spontaneousVoice = proactiveConfig.mode == ProactiveMode.OBSERVE && proactiveConfig.voiceInterventions
         val guardian = GuardianRulesLoader(appContext).approve(
             candidate = casting.phrase.withVisibleFrenchAccents(),
             state = state,
             recentLines = if (trigger == TRIGGER_SAFE_VOICE_TEST) emptyList() else recentMemory.mapNotNull { it.clochetteLine },
             recentEntries = if (trigger == TRIGGER_SAFE_VOICE_TEST) emptyList() else recentMemory,
-            relationshipMode = if (forceSpeak) relationshipMode.copy(voiceDefault = true) else relationshipMode,
+            relationshipMode = if (forceSpeak || (proactiveTick && spontaneousVoice)) relationshipMode.copy(voiceDefault = true) else relationshipMode,
             wantsVoice = generated.wantsVoice || forceSpeak,
             allowTestOverride = trigger == TRIGGER_SAFE_VOICE_TEST,
         )
@@ -121,6 +124,7 @@ object OctopusCore {
         val source = if (guardian.reason == "approved") generated.source else PhraseSource.GUARDIAN_FALLBACK
         val shouldSpeak = ClochetteVoiceSettings.read(appContext).enabled &&
             VoiceInteractionController.canSpeak(appContext) &&
+            (!proactiveTick || spontaneousVoice) &&
             (guardian.shouldSpeak || forceSpeak || trigger == TRIGGER_SAFE_VOICE_TEST)
         val shouldOfferReply = openMic || generated.openMic && finalLine.contains("?")
         val shouldOpenMic = shouldOfferReply
@@ -259,7 +263,7 @@ object OctopusCore {
 
         val contextLine = contextEngine.remark(usage, recentMemory)
         if (contextLine != null && trigger != TRIGGER_PROACTIVE_TEST) {
-            return Generated(contextLine, contextEngine.lastSource(), "local", false, false, 15)
+            return Generated(contextLine, contextEngine.lastSource(), "local", trigger == TRIGGER_PROACTIVE_TICK && proactiveConfig.voiceInterventions, false, 15)
         }
         val app = state.currentAppName?.takeIf { it.isNotBlank() } ?: "cette appli"
         val line = when {
