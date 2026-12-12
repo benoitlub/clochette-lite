@@ -60,7 +60,7 @@ object RelationshipModeSettings {
             else -> null
         }
         return base.copy(
-            voiceInterventions = base.voiceInterventions && mode.voiceDefault,
+            voiceInterventions = base.voiceInterventions && mode.id !in setOf("manual", "quiet_night"),
             spontaneousQuestions = base.spontaneousQuestions &&
                 mode.questionFrequency != "very_low" &&
                 personality.curiosity > 10,
