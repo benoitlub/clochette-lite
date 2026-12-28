@@ -2,10 +2,10 @@ name: SUB ROSA private identity pilot
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py', 'scripts/sub-rosa-sculpture.py', 'scripts/test_sub_rosa_sculpture.py']
   pull_request:
     branches: [main]
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py', 'scripts/sub-rosa-sculpture.py', 'scripts/test_sub_rosa_sculpture.py']
   schedule:
     - cron: '17 9 * * *'
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
         description: 'Optional private moment (no creation content through GitHub)'
         required: true
         type: choice
-        options: [none, invitation, atelier, social, dream, play, private-moment]
+        options: [none, invitation, atelier, sculpture, social, dream, play, private-moment]
         default: none
 permissions:
   contents: read
@@ -33,6 +33,7 @@ jobs:
       - run: python scripts/test_sub_rosa_invitation.py
       - run: python scripts/test_sub_rosa_atelier.py
       - run: python scripts/test_sub_rosa_social.py
+      - run: python scripts/test_sub_rosa_sculpture.py
 
   verify:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.creative_cycle == 'none'))
@@ -77,6 +78,7 @@ jobs:
           REQUESTED: ${{ inputs.creative_cycle == 'invitation' }}
           ATELIER_REQUESTED: ${{ inputs.creative_cycle == 'atelier' }}
           SOCIAL_REQUESTED: ${{ inputs.creative_cycle == 'social' }}
+          SCULPTURE_REQUESTED: ${{ inputs.creative_cycle == 'sculpture' }}
         run: |
           set -euo pipefail
           mode=creative
@@ -84,6 +86,10 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             mode=social
             run_model="$(python scripts/sub-rosa-social.py eligible)"
+            [[ "$run_model" == true || "$run_model" == false ]]
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$(git log -1 --format=%s)" == *"[sculpture-bootstrap-v1]"* ]]; then
+            mode=sculpture
+            run_model="$(python scripts/sub-rosa-sculpture.py eligible)"
             [[ "$run_model" == true || "$run_model" == false ]]
           elif [[ "$GITHUB_EVENT_NAME" == push && "$(git log -1 --format=%s)" == *"[social-bootstrap-v2]"* ]]; then
             mode=social
@@ -99,6 +105,10 @@ jobs:
               run_model="$(python scripts/sub-rosa-atelier.py pending)"
               [[ "$run_model" == true || "$run_model" == false ]]
             fi
+          elif [[ "$SCULPTURE_REQUESTED" == true ]]; then
+            mode=sculpture
+            run_model="$(python scripts/sub-rosa-sculpture.py eligible)"
+            [[ "$run_model" == true || "$run_model" == false ]]
           elif [[ "$SOCIAL_REQUESTED" == true ]]; then
             mode=social
             run_model="$(python scripts/sub-rosa-social.py eligible)"
@@ -148,6 +158,8 @@ jobs:
         run: |
           if [[ "$MODE" == creative ]]; then
             python scripts/clochette-sub-rosa-visit.py "$CREATIVE_CYCLE" "$RUNNER_TEMP/models/qwen.gguf" "$RUNNER_TEMP/octopus-local-inference.py"
+          elif [[ "$MODE" == sculpture ]]; then
+            python scripts/sub-rosa-sculpture.py visit "$RUNNER_TEMP/models/qwen.gguf"
           elif [[ "$MODE" == social ]]; then
             python scripts/sub-rosa-social.py visit "$RUNNER_TEMP/models/qwen.gguf"
           elif [[ "$MODE" == atelier ]]; then
