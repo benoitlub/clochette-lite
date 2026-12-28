@@ -2,17 +2,17 @@ name: SUB ROSA private identity pilot
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py']
   pull_request:
     branches: [main]
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py']
   workflow_dispatch:
     inputs:
       creative_cycle:
         description: 'Optional private moment (no creation content through GitHub)'
         required: true
         type: choice
-        options: [none, invitation, dream, play, private-moment]
+        options: [none, invitation, atelier, dream, play, private-moment]
         default: none
 permissions:
   contents: read
@@ -29,6 +29,7 @@ jobs:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p test_clochette_sub_rosa_visit.py -v
       - run: python scripts/test_sub_rosa_invitation.py
+      - run: python scripts/test_sub_rosa_atelier.py
 
   verify:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.creative_cycle == 'none'))
@@ -71,6 +72,7 @@ jobs:
         shell: bash
         env:
           REQUESTED: ${{ inputs.creative_cycle == 'invitation' }}
+          ATELIER_REQUESTED: ${{ inputs.creative_cycle == 'atelier' }}
         run: |
           set -euo pipefail
           mode=creative
@@ -78,6 +80,16 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             mode=decide
             run_model="$(python scripts/sub-rosa-invitation.py pending)"
+            [[ "$run_model" == true || "$run_model" == false ]]
+            # A single explicit bootstrap commit may offer an atelier visit after an invitation was read.
+            if [[ "$run_model" == false && "$(git log -1 --format=%s)" == *"[atelier-bootstrap-v1]"* ]]; then
+              mode=atelier
+              run_model="$(python scripts/sub-rosa-atelier.py pending)"
+              [[ "$run_model" == true || "$run_model" == false ]]
+            fi
+          elif [[ "$ATELIER_REQUESTED" == true ]]; then
+            mode=atelier
+            run_model="$(python scripts/sub-rosa-atelier.py pending)"
             [[ "$run_model" == true || "$run_model" == false ]]
           elif [[ "$REQUESTED" == true ]]; then
             mode=reconsider
@@ -118,6 +130,8 @@ jobs:
         run: |
           if [[ "$MODE" == creative ]]; then
             python scripts/clochette-sub-rosa-visit.py "$CREATIVE_CYCLE" "$RUNNER_TEMP/models/qwen.gguf" "$RUNNER_TEMP/octopus-local-inference.py"
+          elif [[ "$MODE" == atelier ]]; then
+            python scripts/sub-rosa-atelier.py visit "$RUNNER_TEMP/models/qwen.gguf"
           else
             python scripts/sub-rosa-invitation.py "$MODE" "$RUNNER_TEMP/models/qwen.gguf"
           fi
