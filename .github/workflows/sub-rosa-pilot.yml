@@ -2,17 +2,17 @@ name: SUB ROSA private identity pilot
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py']
   pull_request:
     branches: [main]
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py']
   workflow_dispatch:
     inputs:
       creative_cycle:
         description: 'Optional private moment (no creation content through GitHub)'
         required: true
         type: choice
-        options: [none, invitation, atelier, dream, play, private-moment]
+        options: [none, invitation, atelier, social, dream, play, private-moment]
         default: none
 permissions:
   contents: read
@@ -30,6 +30,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_clochette_sub_rosa_visit.py -v
       - run: python scripts/test_sub_rosa_invitation.py
       - run: python scripts/test_sub_rosa_atelier.py
+      - run: python scripts/test_sub_rosa_social.py
 
   verify:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.creative_cycle == 'none'))
@@ -73,6 +74,7 @@ jobs:
         env:
           REQUESTED: ${{ inputs.creative_cycle == 'invitation' }}
           ATELIER_REQUESTED: ${{ inputs.creative_cycle == 'atelier' }}
+          SOCIAL_REQUESTED: ${{ inputs.creative_cycle == 'social' }}
         run: |
           set -euo pipefail
           mode=creative
@@ -87,6 +89,8 @@ jobs:
               run_model="$(python scripts/sub-rosa-atelier.py pending)"
               [[ "$run_model" == true || "$run_model" == false ]]
             fi
+          elif [[ "$SOCIAL_REQUESTED" == true ]]; then
+            mode=social
           elif [[ "$ATELIER_REQUESTED" == true ]]; then
             mode=atelier
             run_model="$(python scripts/sub-rosa-atelier.py pending)"
@@ -117,8 +121,10 @@ jobs:
             printf '%s  %s\n' 7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5 "$model.part" | sha256sum -c -
             mv "$model.part" "$model"
           fi
-          curl --fail --silent --show-error --retry 1 --max-time 25 'https://raw.githubusercontent.com/benoitlub/poulpe-fiction/2e5492fa3bde5e6c2a41fb1a22b908bd811e8730/scripts/local_brain.py' -o "$RUNNER_TEMP/octopus-local-inference.py"
+          if [[ "$MODE" == creative ]]; then
+            curl --fail --silent --show-error --retry 1 --max-time 25 'https://raw.githubusercontent.com/benoitlub/poulpe-fiction/2e5492fa3bde5e6c2a41fb1a22b908bd811e8730/scripts/local_brain.py' -o "$RUNNER_TEMP/octopus-local-inference.py"
           printf '%s  %s\n' 17256bd6c8a305e421fbf052b1861f1e88300678260884522b9ff49d65532f3c "$RUNNER_TEMP/octopus-local-inference.py" | sha256sum -c -
+          fi
       - name: Install existing CPU inference
         if: steps.invitation_gate.outputs.run_model == 'true'
         run: env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL pip install llama-cpp-python==0.3.16 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
@@ -130,6 +136,8 @@ jobs:
         run: |
           if [[ "$MODE" == creative ]]; then
             python scripts/clochette-sub-rosa-visit.py "$CREATIVE_CYCLE" "$RUNNER_TEMP/models/qwen.gguf" "$RUNNER_TEMP/octopus-local-inference.py"
+          elif [[ "$MODE" == social ]]; then
+            python scripts/sub-rosa-social.py visit "$RUNNER_TEMP/models/qwen.gguf"
           elif [[ "$MODE" == atelier ]]; then
             python scripts/sub-rosa-atelier.py visit "$RUNNER_TEMP/models/qwen.gguf"
           else
