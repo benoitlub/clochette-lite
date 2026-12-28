@@ -2,10 +2,10 @@ name: SUB ROSA private identity pilot
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py', 'scripts/sub-rosa-sculpture.py', 'scripts/test_sub_rosa_sculpture.py']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py', 'scripts/sub-rosa-sculpture.py', 'scripts/test_sub_rosa_sculpture.py', 'scripts/sub-rosa-motion.py', 'scripts/test_sub_rosa_motion.py']
   pull_request:
-    branches: [main]
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py', 'scripts/sub-rosa-sculpture.py', 'scripts/test_sub_rosa_sculpture.py']
+    branches: [main, 'feat/private-sculpture-visit']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py', 'scripts/sub-rosa-sculpture.py', 'scripts/test_sub_rosa_sculpture.py', 'scripts/sub-rosa-motion.py', 'scripts/test_sub_rosa_motion.py']
   schedule:
     - cron: '17 9 * * *'
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
         description: 'Optional private moment (no creation content through GitHub)'
         required: true
         type: choice
-        options: [none, invitation, atelier, sculpture, social, dream, play, private-moment]
+        options: [none, invitation, atelier, sculpture, motion, social, dream, play, private-moment]
         default: none
 permissions:
   contents: read
@@ -34,6 +34,14 @@ jobs:
       - run: python scripts/test_sub_rosa_atelier.py
       - run: python scripts/test_sub_rosa_social.py
       - run: python scripts/test_sub_rosa_sculpture.py
+      - name: Test pinned Poulpe motion instrument
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m pip install 'Pillow==11.3.0'
+          curl --fail --silent --show-error --proto '=https' --max-time 30 'https://raw.githubusercontent.com/benoitlub/poulpe-fiction/c285a53d45470e396abccb17f9623e8e027cd2db/scripts/gerard-private-motion.py' -o scripts/gerard-private-motion.py
+          echo '8baa36b96eb10a38ab821ae27643f16f3c4e35dc1e7af098019d18e3758ef159  scripts/gerard-private-motion.py' | sha256sum -c -
+      - run: python scripts/test_sub_rosa_motion.py
 
   verify:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.creative_cycle == 'none'))
@@ -78,6 +86,7 @@ jobs:
           REQUESTED: ${{ inputs.creative_cycle == 'invitation' }}
           ATELIER_REQUESTED: ${{ inputs.creative_cycle == 'atelier' }}
           SOCIAL_REQUESTED: ${{ inputs.creative_cycle == 'social' }}
+          MOTION_REQUESTED: ${{ inputs.creative_cycle == 'motion' }}
           SCULPTURE_REQUESTED: ${{ inputs.creative_cycle == 'sculpture' }}
         run: |
           set -euo pipefail
@@ -105,6 +114,10 @@ jobs:
               run_model="$(python scripts/sub-rosa-atelier.py pending)"
               [[ "$run_model" == true || "$run_model" == false ]]
             fi
+          elif [[ "$MOTION_REQUESTED" == true ]]; then
+            mode=motion
+            run_model="$(python scripts/sub-rosa-motion.py eligible)"
+            [[ "$run_model" == true || "$run_model" == false ]]
           elif [[ "$SCULPTURE_REQUESTED" == true ]]; then
             mode=sculpture
             run_model="$(python scripts/sub-rosa-sculpture.py eligible)"
@@ -150,6 +163,17 @@ jobs:
       - name: Install existing CPU inference
         if: steps.invitation_gate.outputs.run_model == 'true'
         run: env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL pip install llama-cpp-python==0.3.16 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - name: Install pinned Poulpe motion instrument
+        if: steps.invitation_gate.outputs.run_model == 'true' && steps.invitation_gate.outputs.mode == 'motion'
+        env:
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ''
+          ACTIONS_ID_TOKEN_REQUEST_URL: ''
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m pip install 'Pillow==11.3.0'
+          curl --fail --silent --show-error --proto '=https' --max-time 30 'https://raw.githubusercontent.com/benoitlub/poulpe-fiction/c285a53d45470e396abccb17f9623e8e027cd2db/scripts/gerard-private-motion.py' -o scripts/gerard-private-motion.py
+          echo '8baa36b96eb10a38ab821ae27643f16f3c4e35dc1e7af098019d18e3758ef159  scripts/gerard-private-motion.py' | sha256sum -c -
       - name: Let Clochette choose without exposing the letter or reply
         if: steps.invitation_gate.outputs.run_model == 'true'
         env:
@@ -158,6 +182,8 @@ jobs:
         run: |
           if [[ "$MODE" == creative ]]; then
             python scripts/clochette-sub-rosa-visit.py "$CREATIVE_CYCLE" "$RUNNER_TEMP/models/qwen.gguf" "$RUNNER_TEMP/octopus-local-inference.py"
+          elif [[ "$MODE" == motion ]]; then
+            python scripts/sub-rosa-motion.py visit "$RUNNER_TEMP/models/qwen.gguf"
           elif [[ "$MODE" == sculpture ]]; then
             python scripts/sub-rosa-sculpture.py visit "$RUNNER_TEMP/models/qwen.gguf"
           elif [[ "$MODE" == social ]]; then
