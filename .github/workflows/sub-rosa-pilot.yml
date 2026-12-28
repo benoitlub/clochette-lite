@@ -2,17 +2,17 @@ name: SUB ROSA private identity pilot
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py']
   pull_request:
     branches: [main]
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py']
   workflow_dispatch:
     inputs:
       creative_cycle:
         description: 'Optional private moment (no creation content through GitHub)'
         required: true
         type: choice
-        options: [none, dream, play, private-moment]
+        options: [none, invitation, dream, play, private-moment]
         default: none
 permissions:
   contents: read
@@ -28,6 +28,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p test_clochette_sub_rosa_visit.py -v
+      - run: python scripts/test_sub_rosa_invitation.py
 
   verify:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.creative_cycle == 'none'))
@@ -48,7 +49,7 @@ jobs:
       - run: node pilot/probe.mjs 'Clochette'
 
   creative_visit:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && (inputs.creative_cycle == 'dream' || inputs.creative_cycle == 'play' || inputs.creative_cycle == 'private-moment')
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.creative_cycle != 'none'))
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -65,12 +66,36 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Determine optional invitation visit without changing any decision
+        id: invitation_gate
+        shell: bash
+        env:
+          REQUESTED: ${{ inputs.creative_cycle == 'invitation' }}
+        run: |
+          set -euo pipefail
+          mode=creative
+          run_model=true
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            mode=decide
+            run_model="$(python scripts/sub-rosa-invitation.py pending)"
+            [[ "$run_model" == true || "$run_model" == false ]]
+          elif [[ "$REQUESTED" == true ]]; then
+            mode=reconsider
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "run_model=$run_model" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
+        if: steps.invitation_gate.outputs.run_model == 'true'
         with:
           path: ${{ runner.temp }}/models/qwen.gguf
           key: clochette-qwen3-4b-q4km-bc640142-v1
       - name: Fetch and verify the same public Octopus CPU weights
+        if: steps.invitation_gate.outputs.run_model == 'true'
         shell: bash
+        env:
+          MODE: ${{ steps.invitation_gate.outputs.mode }}
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ''
+          ACTIONS_ID_TOKEN_REQUEST_URL: ''
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/models"
@@ -83,8 +108,16 @@ jobs:
           curl --fail --silent --show-error --retry 1 --max-time 25 'https://raw.githubusercontent.com/benoitlub/poulpe-fiction/2e5492fa3bde5e6c2a41fb1a22b908bd811e8730/scripts/local_brain.py' -o "$RUNNER_TEMP/octopus-local-inference.py"
           printf '%s  %s\n' 17256bd6c8a305e421fbf052b1861f1e88300678260884522b9ff49d65532f3c "$RUNNER_TEMP/octopus-local-inference.py" | sha256sum -c -
       - name: Install existing CPU inference
+        if: steps.invitation_gate.outputs.run_model == 'true'
         run: env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL pip install llama-cpp-python==0.3.16 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
-      - name: Let Clochette decide; report only private receipt metadata
+      - name: Let Clochette choose without exposing the letter or reply
+        if: steps.invitation_gate.outputs.run_model == 'true'
         env:
           CREATIVE_CYCLE: ${{ inputs.creative_cycle }}
-        run: python scripts/clochette-sub-rosa-visit.py "$CREATIVE_CYCLE" "$RUNNER_TEMP/models/qwen.gguf" "$RUNNER_TEMP/octopus-local-inference.py"
+          MODE: ${{ steps.invitation_gate.outputs.mode }}
+        run: |
+          if [[ "$MODE" == creative ]]; then
+            python scripts/clochette-sub-rosa-visit.py "$CREATIVE_CYCLE" "$RUNNER_TEMP/models/qwen.gguf" "$RUNNER_TEMP/octopus-local-inference.py"
+          else
+            python scripts/sub-rosa-invitation.py "$MODE" "$RUNNER_TEMP/models/qwen.gguf"
+          fi
