@@ -34,8 +34,29 @@ jobs:
         working-directory: android-clochette
         run: ./gradlew assembleDebug
 
+      - name: Verify that the preview APK has no privileged reader services
+        working-directory: android-clochette
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK unavailable}}"
+          build_tools="$(find "$sdk/build-tools" -type f -name aapt | sort -V | tail -n 1 | xargs dirname)"
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$build_tools/apksigner" verify --verbose "$apk"
+          "$build_tools/aapt" dump badging "$apk" > /tmp/clochette-badging.txt
+          grep -F "package: name='com.feuch.clochette.voix'" /tmp/clochette-badging.txt
+          "$build_tools/aapt" dump xmltree "$apk" AndroidManifest.xml > /tmp/clochette-manifest.txt
+          grep -F 'android.speech.RecognitionService' /tmp/clochette-manifest.txt
+          grep -F 'android.intent.action.TTS_SERVICE' /tmp/clochette-manifest.txt
+          grep -F 'android.permission.RECORD_AUDIO' /tmp/clochette-manifest.txt
+          if grep -E 'BIND_ACCESSIBILITY_SERVICE|BIND_NOTIFICATION_LISTENER_SERVICE|ClochetteAccessibilityService|ClochetteNotificationListenerService|enabled_notification_listeners|android.permission.(RECEIVE_SMS|READ_SMS)' /tmp/clochette-manifest.txt; then
+            echo "Unexpected sensitive access in the preview APK" >&2
+            exit 1
+          fi
+          cp "$apk" app/build/outputs/apk/debug/Clochette-Voix-Test.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: clochette-debug-apk
-          path: android-clochette/app/build/outputs/apk/debug/*.apk
+          name: clochette-voix-test-apk
+          path: android-clochette/app/build/outputs/apk/debug/Clochette-Voix-Test.apk

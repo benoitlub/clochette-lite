@@ -13,7 +13,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.text.TextUtils
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -92,7 +91,6 @@ private fun ClochetteApp(startSection: String?) {
     val personaModules = remember(refresh) { PersonaModuleLoader(context).loadStatuses() }
     val relationshipModes = remember(refresh) { RelationshipModeSettings.modes(context) }
     val usageSnapshot = remember(refresh) { UsageObserver(context).snapshot() }
-    val nowPlayingSnapshot = remember(refresh) { NowPlayingObserver.snapshot(context) }
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { refresh++ }
@@ -361,28 +359,6 @@ private fun ClochetteApp(startSection: String?) {
                 )
                 PermissionStepCard(
                     step = 6,
-                    title = "Accès notifications / média",
-                    explanation = "Recommandé pour Now Playing : app média, titre et artiste exposés par Android.",
-                    status = if (NowPlayingObserver.hasPermission(context)) "autorisé" else "recommandé",
-                    primaryButtonLabel = "Ouvrir accès notifications",
-                    primaryAction = {
-                        PermissionStateManager.markAsked(context, ClochettePermissionKey.NOTIFICATION_LISTENER)
-                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    },
-                )
-                PermissionStepCard(
-                    step = 7,
-                    title = "Accessibilité / Assistive Clochette",
-                    explanation = "Avancé et optionnel. Désactivé par défaut.",
-                    status = if (isAccessibilityServiceEnabled(context)) "autorisé" else "optionnel",
-                    primaryButtonLabel = "Ouvrir accessibilité",
-                    primaryAction = {
-                        PermissionStateManager.markAsked(context, ClochettePermissionKey.ACCESSIBILITY)
-                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    },
-                )
-                PermissionStepCard(
-                    step = 8,
                     title = "SMS / téléphone",
                     explanation = "SMS : non utilisé dans cette version.",
                     status = "non utilisé",
@@ -561,11 +537,6 @@ private fun ClochetteApp(startSection: String?) {
                     hasPermission = UsageObserver(context).hasPermission(),
                     activity = usageSnapshot,
                     onOpenSettings = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
-                )
-                NowPlayingPanel(
-                    hasPermission = NowPlayingObserver.hasPermission(context),
-                    snapshot = nowPlayingSnapshot,
-                    onOpenSettings = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                 )
                 MemoryPreview(memory = memory, refresh = refresh)
             }
@@ -1480,27 +1451,6 @@ private fun UsageAccessPanel(
 }
 
 @Composable
-private fun NowPlayingPanel(
-    hasPermission: Boolean,
-    snapshot: NowPlayingSnapshot,
-    onOpenSettings: () -> Unit,
-) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Now Playing", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(if (hasPermission) "État : autorisé" else "État : autorisation requise")
-            Text("App : ${snapshot.appName ?: "non détectée"}")
-            Text("Titre : ${snapshot.title ?: "-"}")
-            Text("Artiste / chaîne : ${snapshot.artist ?: "-"}")
-            Text("Lecture : ${snapshot.playing?.let { if (it) "active" else "pause" } ?: "inconnue"}")
-            Button(onClick = onOpenSettings) {
-                Text("Ouvrir les paramètres Notification Listener")
-            }
-        }
-    }
-}
-
-@Composable
 private fun SelectorPanel(
     project: String,
     energy: String,
@@ -1689,13 +1639,4 @@ private fun openWidgetPicker(context: Context) {
         }
 }
 
-private fun isAccessibilityServiceEnabled(context: Context): Boolean {
-    val expected = "${context.packageName}/${ClochetteAccessibilityService::class.java.name}"
-    val enabledServices = Settings.Secure.getString(
-        context.contentResolver,
-        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-    )
-    return !enabledServices.isNullOrBlank() &&
-        enabledServices.split(':').any { TextUtils.equals(it, expected) }
-}
 
