@@ -2,11 +2,12 @@ name: SUB ROSA private identity pilot
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py', 'scripts/sub-rosa-sculpture.py', 'scripts/test_sub_rosa_sculpture.py', 'scripts/sub-rosa-motion.py', 'scripts/test_sub_rosa_motion.py']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py', 'scripts/sub-rosa-sculpture.py', 'scripts/test_sub_rosa_sculpture.py', 'scripts/sub-rosa-motion.py', 'scripts/test_sub_rosa_motion.py', 'scripts/sub-rosa-studio.py', 'scripts/test_sub_rosa_studio.py']
   pull_request:
     branches: [main, 'feat/private-sculpture-visit']
-    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py', 'scripts/sub-rosa-sculpture.py', 'scripts/test_sub_rosa_sculpture.py', 'scripts/sub-rosa-motion.py', 'scripts/test_sub_rosa_motion.py']
+    paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py', 'scripts/sub-rosa-sculpture.py', 'scripts/test_sub_rosa_sculpture.py', 'scripts/sub-rosa-motion.py', 'scripts/test_sub_rosa_motion.py', 'scripts/sub-rosa-studio.py', 'scripts/test_sub_rosa_studio.py']
   schedule:
+    - cron: '13 10 * * 2'
     - cron: '17 9 * * *'
   workflow_dispatch:
     inputs:
@@ -14,7 +15,7 @@ on:
         description: 'Optional private moment (no creation content through GitHub)'
         required: true
         type: choice
-        options: [none, invitation, atelier, sculpture, motion, social, dream, play, private-moment]
+        options: [none, invitation, atelier, sculpture, motion, studio, social, dream, play, private-moment]
         default: none
 permissions:
   contents: read
@@ -42,6 +43,7 @@ jobs:
           curl --fail --silent --show-error --proto '=https' --max-time 30 'https://raw.githubusercontent.com/benoitlub/poulpe-fiction/c285a53d45470e396abccb17f9623e8e027cd2db/scripts/gerard-private-motion.py' -o scripts/gerard-private-motion.py
           echo '8baa36b96eb10a38ab821ae27643f16f3c4e35dc1e7af098019d18e3758ef159  scripts/gerard-private-motion.py' | sha256sum -c -
       - run: python scripts/test_sub_rosa_motion.py
+      - run: python scripts/test_sub_rosa_studio.py
 
   verify:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.creative_cycle == 'none'))
@@ -86,13 +88,19 @@ jobs:
           REQUESTED: ${{ inputs.creative_cycle == 'invitation' }}
           ATELIER_REQUESTED: ${{ inputs.creative_cycle == 'atelier' }}
           SOCIAL_REQUESTED: ${{ inputs.creative_cycle == 'social' }}
+          WEEKLY_STUDIO: ${{ github.event.schedule == '13 10 * * 2' }}
+          STUDIO_REQUESTED: ${{ inputs.creative_cycle == 'studio' }}
           MOTION_REQUESTED: ${{ inputs.creative_cycle == 'motion' }}
           SCULPTURE_REQUESTED: ${{ inputs.creative_cycle == 'sculpture' }}
         run: |
           set -euo pipefail
           mode=creative
           run_model=true
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+          if [[ "$WEEKLY_STUDIO" == true || "$STUDIO_REQUESTED" == true || ( "$GITHUB_EVENT_NAME" == push && "$(git log -1 --format=%s)" == *"[studio-open-v1]"* ) ]]; then
+            mode=studio
+            run_model="$(python scripts/sub-rosa-studio.py eligible)"
+            [[ "$run_model" == true || "$run_model" == false ]]
+          elif [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             mode=social
             run_model="$(python scripts/sub-rosa-social.py eligible)"
             [[ "$run_model" == true || "$run_model" == false ]]
@@ -164,7 +172,7 @@ jobs:
         if: steps.invitation_gate.outputs.run_model == 'true'
         run: env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL pip install llama-cpp-python==0.3.16 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
       - name: Install pinned Poulpe motion instrument
-        if: steps.invitation_gate.outputs.run_model == 'true' && steps.invitation_gate.outputs.mode == 'motion'
+        if: steps.invitation_gate.outputs.run_model == 'true' && (steps.invitation_gate.outputs.mode == 'motion' || steps.invitation_gate.outputs.mode == 'studio')
         env:
           ACTIONS_ID_TOKEN_REQUEST_TOKEN: ''
           ACTIONS_ID_TOKEN_REQUEST_URL: ''
@@ -182,6 +190,8 @@ jobs:
         run: |
           if [[ "$MODE" == creative ]]; then
             python scripts/clochette-sub-rosa-visit.py "$CREATIVE_CYCLE" "$RUNNER_TEMP/models/qwen.gguf" "$RUNNER_TEMP/octopus-local-inference.py"
+          elif [[ "$MODE" == studio ]]; then
+            python scripts/sub-rosa-studio.py visit "$RUNNER_TEMP/models/qwen.gguf"
           elif [[ "$MODE" == motion ]]; then
             python scripts/sub-rosa-motion.py visit "$RUNNER_TEMP/models/qwen.gguf"
           elif [[ "$MODE" == sculpture ]]; then
