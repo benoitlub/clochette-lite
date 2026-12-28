@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [main]
     paths: ['.github/workflows/sub-rosa-pilot.yml', 'scripts/clochette-sub-rosa-visit.py', 'tests/test_clochette_sub_rosa_visit.py', 'scripts/sub-rosa-invitation.py', 'scripts/test_sub_rosa_invitation.py', 'scripts/sub-rosa-atelier.py', 'scripts/test_sub_rosa_atelier.py', 'scripts/sub-rosa-social.py', 'scripts/test_sub_rosa_social.py']
+  schedule:
+    - cron: '17 9 * * *'
   workflow_dispatch:
     inputs:
       creative_cycle:
@@ -51,7 +53,7 @@ jobs:
       - run: node pilot/probe.mjs 'Clochette'
 
   creative_visit:
-    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.creative_cycle != 'none'))
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.creative_cycle != 'none'))
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -79,7 +81,15 @@ jobs:
           set -euo pipefail
           mode=creative
           run_model=true
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            mode=social
+            run_model="$(python scripts/sub-rosa-social.py eligible)"
+            [[ "$run_model" == true || "$run_model" == false ]]
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$(git log -1 --format=%s)" == *"[social-bootstrap-v2]"* ]]; then
+            mode=social
+            run_model="$(python scripts/sub-rosa-social.py eligible)"
+            [[ "$run_model" == true || "$run_model" == false ]]
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
             mode=decide
             run_model="$(python scripts/sub-rosa-invitation.py pending)"
             [[ "$run_model" == true || "$run_model" == false ]]
@@ -91,6 +101,8 @@ jobs:
             fi
           elif [[ "$SOCIAL_REQUESTED" == true ]]; then
             mode=social
+            run_model="$(python scripts/sub-rosa-social.py eligible)"
+            [[ "$run_model" == true || "$run_model" == false ]]
           elif [[ "$ATELIER_REQUESTED" == true ]]; then
             mode=atelier
             run_model="$(python scripts/sub-rosa-atelier.py pending)"
