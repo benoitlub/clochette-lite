@@ -9,6 +9,7 @@ on:
   schedule:
     - cron: '13 10 * * 2'
     - cron: '17 9 * * *'
+    - cron: '31 10 * * 0'
   workflow_dispatch:
     inputs:
       creative_cycle:
@@ -88,6 +89,7 @@ jobs:
           REQUESTED: ${{ inputs.creative_cycle == 'invitation' }}
           ATELIER_REQUESTED: ${{ inputs.creative_cycle == 'atelier' }}
           SOCIAL_REQUESTED: ${{ inputs.creative_cycle == 'social' }}
+          WEEKLY_OFFER: ${{ github.event.schedule == '31 10 * * 0' }}
           WEEKLY_STUDIO: ${{ github.event.schedule == '13 10 * * 2' }}
           STUDIO_REQUESTED: ${{ inputs.creative_cycle == 'studio' }}
           MOTION_REQUESTED: ${{ inputs.creative_cycle == 'motion' }}
@@ -96,7 +98,11 @@ jobs:
           set -euo pipefail
           mode=creative
           run_model=true
-          if [[ "$WEEKLY_STUDIO" == true || "$STUDIO_REQUESTED" == true || ( "$GITHUB_EVENT_NAME" == push && "$(git log -1 --format=%s)" == *"[studio-personal-v2]"* ) ]]; then
+          if [[ "$WEEKLY_OFFER" == true ]]; then
+            mode=offer
+            run_model="$(python scripts/sub-rosa-social.py offer-eligible)"
+            [[ "$run_model" == true || "$run_model" == false ]]
+          elif [[ "$WEEKLY_STUDIO" == true || "$STUDIO_REQUESTED" == true || ( "$GITHUB_EVENT_NAME" == push && "$(git log -1 --format=%s)" == *"[studio-personal-v2]"* ) ]]; then
             mode=studio
             if [[ "$GITHUB_EVENT_NAME" != schedule ]]; then python scripts/sub-rosa-studio.py verify-tools; fi
             run_model="$(python scripts/sub-rosa-studio.py eligible)"
@@ -197,6 +203,8 @@ jobs:
             python scripts/sub-rosa-motion.py visit "$RUNNER_TEMP/models/qwen.gguf"
           elif [[ "$MODE" == sculpture ]]; then
             python scripts/sub-rosa-sculpture.py visit "$RUNNER_TEMP/models/qwen.gguf"
+          elif [[ "$MODE" == offer ]]; then
+            python scripts/sub-rosa-social.py offer "$RUNNER_TEMP/models/qwen.gguf"
           elif [[ "$MODE" == social ]]; then
             python scripts/sub-rosa-social.py visit "$RUNNER_TEMP/models/qwen.gguf"
           elif [[ "$MODE" == atelier ]]; then
